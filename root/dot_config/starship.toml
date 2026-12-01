@@ -11,8 +11,7 @@ $hostname\
 $directory\
 $git_branch\
 $git_commit\
-$git_status\
-$git_metrics\
+${env_var.git_details}\
 $git_state\
 $fill\
 $package\
@@ -31,6 +30,14 @@ $character\
 """
 
 palette = 'default'
+
+# Zsh renders this profile in the background and caches it for the main prompt.
+[profiles]
+git_details = '$git_status$git_metrics'
+
+[env_var.git_details]
+variable = 'STARSHIP_GIT_DETAILS'
+format = '$env_value'
 
 [palettes.default]
 

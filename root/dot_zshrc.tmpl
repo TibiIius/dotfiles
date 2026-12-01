@@ -5,9 +5,17 @@ export ANTIDOTE_CLONE_LOCATION=${HOME}/.antidote
 # antidote does not source. Without it plugins write to /completions/...
 export ZSH_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/oh-my-zsh"
 mkdir -p "$ZSH_CACHE_DIR/completions"
-fpath+=("$ZSH_CACHE_DIR/completions")
+typeset -U fpath
+# The kubectl plugin rewrites its cache on every launch. Index the copy from
+# zsh-refresh-completions instead so that write doesn't invalidate compinit.
+fpath=(${fpath:#"$ZSH_CACHE_DIR/completions"} "$HOME/.zfunc")
+{{ if eq .chezmoi.os "linux" -}}
+fpath+=(/usr/share/zsh/vendor-completions /usr/share/zsh/site-functions)
+{{ end -}}
 
-autoload -Uz compinit && compinit
+# Zephyr initializes completions once, after all plugins have set up fpath.
+ZSH_COMPDUMP="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zcompdump-$ZSH_VERSION"
+zstyle ':zephyr:plugin:completion' use-cache yes
 
 # Source antidote.
 source ${ANTIDOTE_CLONE_LOCATION}/antidote.zsh
@@ -21,6 +29,11 @@ ZVM_INIT_MODE=sourcing
 
 # Load from ~/.zsh_plugins.txt
 antidote load
+
+# Prefer Homebrew's Git completion even in panes with no inherited FPATH.
+if [[ -n $HOMEBREW_PREFIX && -d $HOMEBREW_PREFIX/share/zsh/site-functions ]]; then
+  fpath=("$HOMEBREW_PREFIX/share/zsh/site-functions" $fpath)
+fi
 
 {{- if eq .chezmoi.os "darwin" }}
 
@@ -41,6 +54,7 @@ notfiy-send() {
 
 # Prompt
 eval "$(starship init zsh)"
+source "${XDG_CONFIG_HOME:-$HOME/.config}/zsh/starship-git.zsh"
 
 # Zoxide init
 [[ $(command -v zoxide) ]] && eval "$(zoxide init zsh)"
@@ -138,7 +152,7 @@ alias kcx='kubectx'
 export DEVSY_DISABLE_TELEMETRY=true
 
 # Github PAT
-export GITHUB_TOKEN="$(gh auth token)"
+[[ -n ${GITHUB_TOKEN:-} ]] || export GITHUB_TOKEN="$(gh auth token)"
 
 gitshortlog() {
     local _since="${1:-1}"
@@ -163,6 +177,35 @@ s256r() {
 }
 
 # Updating stuff
+zsh-refresh-completions() {
+    local dir="$HOME/.zfunc" spec name tmp
+    local -a args
+    mkdir -p -- "$dir" || return
+    for spec in \
+        '_rustup:rustup completions zsh' \
+        '_cargo:rustup completions zsh cargo' \
+        '_podman:podman completion zsh' \
+        '_poetry:poetry completions zsh' \
+        '_mise:mise completion zsh' \
+        '_procs:procs --gen-completion-out zsh' \
+        '_chezmoi:chezmoi completion zsh' \
+        '_poe:poe _zsh_completion' \
+        '_zellij:zellij setup --generate-completion zsh' \
+        '_kubectl:kubectl completion zsh' \
+        '_docker:docker completion zsh'; do
+        name=${spec%%:*}
+        args=(${=spec#*:})
+        (( $+commands[$args[1]] )) || continue
+        tmp=$(mktemp "$dir/.$name.XXXXXX") || return
+        if command "${args[@]}" > "$tmp" && [[ -s $tmp ]]; then
+            command mv -f -- "$tmp" "$dir/$name"
+        else
+            command rm -f -- "$tmp"
+            print -u2 -- "Could not generate $name; leaving previous completion in place."
+        fi
+    done
+}
+
 update_tools() {
     if ! sudo ls &> /dev/null; then
         echo "Sorry, this operation needs sudo access!"
@@ -173,6 +216,7 @@ update_tools() {
     [[ $(command -v chezmoi) ]] && chezmoi upgrade && chezmoi update --recurse-submodules && chezmoi init --apply
     [[ $(command -v brew) ]] && brew cleanup && brew upgrade && brew upgrade --cask --greedy
     [[ $(command -v mise) ]] && mise self-update --yes && mise upgrade
+    zsh-refresh-completions
 }
 
 {{ if eq .chezmoi.os "darwin" }}
@@ -285,9 +329,6 @@ done
 
 # K8s
 export K9S_CONFIG_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}"/k9s
-# kubectl completion is provided by the ohmyzsh kubectl plugin (cached in
-# $ZSH_CACHE_DIR/completions), no need to shell out on every startup.
-#source <(kubectl completion zsh)
 
 # yazi integration
 function y() {
@@ -301,8 +342,6 @@ function y() {
 [[ -f $HOME/.zshrc.ds ]] && source $HOME/.zshrc.ds
 [[ -f $HOME/.zshrc.local ]] && source $HOME/.zshrc.local
 
-[[ $(command -v docker) ]] && zsh-defer 'eval "$(docker completion zsh)"'
-
 # direnv
 eval "$(direnv hook zsh)"
 
@@ -310,18 +349,11 @@ eval "$(direnv hook zsh)"
 [[ $(command -v fzf) ]] && source <(fzf --zsh)
 
 # load ssh agent
-if ! ssh-add -L; then
+if ! ssh-add -l >/dev/null 2>&1; then
   ssh-add || eval "$(ssh-agent -s)" && ssh-add
 fi
 
 # FSH theme
-fast-theme XDG:base16
+zsh-defer '[[ ${FAST_THEME_NAME:-} == base16 ]] || fast-theme -q XDG:base16'
 
 export NINJA_STATUS='[%f/%t %p (%c/s): %es] '
-
-# Load completions
-fpath+=~/.zfunc
-{{ if eq .chezmoi.os "linux" }}
-fpath+=/usr/share/zsh/vendor-completions
-fpath+=/usr/share/zsh/site-functions
-{{ end }}

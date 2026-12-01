@@ -1,16 +1,3 @@
-# Setup completions
-mkdir -p $HOME/.zfunc
-
-[[ $(command -v rustup) ]]  && rustup completions zsh > $HOME/.zfunc/_rustup
-[[ $(command -v rustup) ]]  && rustup completions zsh cargo > $HOME/.zfunc/_cargo
-[[ $(command -v podman) ]]  && podman completion -f $HOME/.zfunc/_podman zsh
-[[ $(command -v poetry) ]]  && poetry completions zsh > ~/.zfunc/_poetry
-[[ $(command -v mise) ]]    && mise completion zsh > ~/.zfunc/_mise
-[[ $(command -v procs) ]]   && procs --gen-completion-out zsh > ~/.zfunc/_procs
-[[ $(command -v chezmoi) ]] && chezmoi completion zsh > ~/.zfunc/_chezmoi
-[[ $(command -v poe) ]]     && poe _zsh_completion > ~/.zfunc/_poe
-[[ $(command -v zellij) ]]  && zellij setup --generate-completion zsh > ~/.zfunc/_zellij
-
 # Extend PATH variable
 export PATH=$HOME/.local/bin:$HOME/.local/share/mise/shims:/usr/local/bin:$PATH
 
