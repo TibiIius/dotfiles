@@ -206,19 +206,6 @@ zsh-refresh-completions() {
     done
 }
 
-update_tools() {
-    if ! sudo ls &> /dev/null; then
-        echo "Sorry, this operation needs sudo access!"
-        return 1
-    fi
-
-    antidote update
-    [[ $(command -v chezmoi) ]] && chezmoi upgrade && chezmoi update --recurse-submodules && chezmoi init --apply
-    [[ $(command -v brew) ]] && brew cleanup && brew upgrade && brew upgrade --cask --greedy
-    [[ $(command -v mise) ]] && mise self-update --yes && mise upgrade
-    zsh-refresh-completions
-}
-
 {{ if eq .chezmoi.os "darwin" }}
 # Filter some network stuff
 applevz_network() {
